@@ -2,6 +2,7 @@
 #define VERIFICATION_H
 
 #include "../include/parameters.hpp"
+#include "../include/dataset.hpp"
 
 #include <opencv2/opencv.hpp>
 
@@ -74,7 +75,8 @@ class RunVerification{
     public:
         static std::vector<VerificationResults> runVerification(
                 const std::vector<QueryCorrespondance>& QueryCorrespondances,
-                const Parameters& parameters
+                const Parameters& parameters,
+                const Dataset& dataset
         );
 };
 

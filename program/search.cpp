@@ -4,6 +4,8 @@
 #include "../include/dataset.hpp"
 #include "../include/vocabulary.hpp"
 #include "../include/database.hpp"
+#include "../include/verification.hpp"
+#include "../include/featurematching.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -84,6 +86,19 @@ int main(int argc, char* args[]){
         results = RunSearch::runIVFPQSearch(database.databaseRecords, database.searchQueries, parameters);
     }
 
+    // Execute SIFT feature matching
+    std::vector<QueryCorrespondance> correspondances;
+    FeatureMatcher matcher{correspondances};
+    if (!matcher.runMatching(results, database, parameters)){
+        std::cerr << "Error during feature matching." << std::endl;
+        return 1;
+    }
+
+    // Execute RANSAC, reranking and evaluation
+    std::vector<VerificationResults> verification_results = 
+        RunVerification::runVerification(correspondances, parameters, dataset);
+
+
     // Attempt to open/create output file
     // If that fails, default to printing to stdout
     std::ostream* output = &std::cout;
@@ -108,36 +123,89 @@ int main(int argc, char* args[]){
         *output << "IVFPQ" << std::endl; 
     }
 
-    double total_recallAt5 = 0.0;
-    double total_recallAt10 = 0.0;
-    double total_APAt10 = 0.0;
-    double total_timeElapsed = 0.0;
+    double sum_before_r5 = 0.0, sum_before_r10 = 0.0, sum_before_ap10 = 0.0;
+    double sum_after_r5 = 0.0, sum_after_r10 = 0.0, sum_after_ap10 = 0.0;
+    double sum_candidate_time = 0.0, sum_verification_time = 0.0, sum_total_time = 0.0;
 
-    // Output the individual results per vector item
-    for (std::size_t i = 0; i < results.size(); i++){
-        SearchResult current_result = results[i];
+    int total_valid_homographies = 0;
+    int total_accurate_homographies = 0;
+    double sum_corner_errors = 0.0;
 
-        *output << "Query: " << current_result.sequence_id << std::endl;
-        for (std::size_t j = 0; j < current_result.topCPhotoIds.size(); j++){
-            *output << "Rank-" << j + 1 << ": " << current_result.topCPhotoIds[j] << std::endl;
+    for (const auto& vr : verification_results){
+        *output << "Query: " << vr.sequence_id << std::endl;
+        *output << "Candidates: " << vr.resultsCount << std::endl;
+
+        for (std::size_t j = 0; j < vr.OriginalTop10PhotoIds.size(); ++j){
+            *output << "Before-Rank-" << (j + 1) << ": " << vr.OriginalTop10PhotoIds[j] << std::endl;
         }
-        *output << "Recall@5: " << current_result.RecallAt5 << std::endl
-                  << "Recall@10: " << current_result.RecallAt10 << std::endl
-                  << "AP@10: " << current_result.APAt10 << std::endl;
 
-        total_recallAt5 += current_result.RecallAt5;
-        total_recallAt10 += current_result.RecallAt10;
-        total_APAt10 += current_result.APAt10;
-        total_timeElapsed += current_result.timeElapsed;
+        for (std::size_t j = 0; j < vr.RerankedTop10PhotoIds.size(); ++j){
+            *output << "After-Rank-" << (j + 1) << ": " << vr.RerankedTop10PhotoIds[j] << std::endl;
+        }
+
+        for (std::size_t j = 0; j < vr.RerankedTop10Inliers.size(); ++j){
+            *output << "After-Inliers-" << (j + 1) << ": " << vr.RerankedTop10Inliers[j] << std::endl;
+        }
+
+        for (std::size_t j = 0; j < vr.RerankedTop10MedianErrors.size(); ++j){
+            *output << "After-MedianError-" << (j + 1) << ": ";
+            if (vr.RerankedTop10MedianErrors[j] < 0.0f){
+                *output << "NA" << std::endl;
+            }else{
+                *output << vr.RerankedTop10MedianErrors[j] << std::endl;
+            }
+        }
+
+        *output << "Before-Recall@5: " << vr.OriginalRecallAt5 << std::endl
+                << "Before-Recall@10: " << vr.OriginalRecallAt10 << std::endl
+                << "Before-AP@10: " << vr.OriginalAPAt10 << std::endl
+                << "After-Recall@5: " << vr.RerankedRecallAt5 << std::endl
+                << "After-Recall@10: " << vr.RerankedRecallAt10 << std::endl
+                << "After-AP@10: " << vr.RerankedAPAt10 << std::endl;
+
+        sum_before_r5 += vr.OriginalRecallAt5;
+        sum_before_r10 += vr.OriginalRecallAt10;
+        sum_before_ap10 += vr.OriginalAPAt10;
+
+        sum_after_r5 += vr.RerankedRecallAt5;
+        sum_after_r10 += vr.RerankedRecallAt10;
+        sum_after_ap10 += vr.RerankedAPAt10;
+
+        sum_candidate_time += vr.retrievalTimeElapsed;
+        sum_verification_time += vr.matchingTimeElapsed;
+        sum_total_time += vr.totalTimeElapsed;
+
+        total_valid_homographies += vr.validHomographyCount;
+        total_accurate_homographies += vr.accurateHomographyCount;
+        for (double err : vr.validPixelErrors){
+            sum_corner_errors += err;
+        }
     }
 
-    // Output the mean results
-    std::size_t total_results = results.size();
-    if (total_results > 0){
-        *output << "Mean Recall@5: " << total_recallAt5 / total_results << std::endl
-                << "Mean Recall@10: " << total_recallAt10 / total_results << std::endl
-                << "mAP@10: " << total_APAt10 / total_results << std::endl
-                << "Average query time: " << total_timeElapsed / total_results << std::endl;
+    std::size_t num_queries = verification_results.size();
+    if (num_queries > 0){
+        double total_relevant_pairs = static_cast<double>(num_queries * 5);
+        double valid_homography_rate = static_cast<double>(total_valid_homographies) / total_relevant_pairs;
+        double accurate_homography_rate = static_cast<double>(total_accurate_homographies) / total_relevant_pairs;
+
+        *output << "MeanBeforeRecall@5: " << (sum_before_r5 / num_queries) << std::endl
+                << "MeanBeforeRecall@10: " << (sum_before_r10 / num_queries) << std::endl
+                << "MeanBeforeMAP@10: " << (sum_before_ap10 / num_queries) << std::endl
+                << "MeanAfterRecall@5: " << (sum_after_r5 / num_queries) << std::endl
+                << "MeanAfterRecall@10: " << (sum_after_r10 / num_queries) << std::endl
+                << "MeanAfterMAP@10: " << (sum_after_ap10 / num_queries) << std::endl
+                << "AverageCandidateTimeMs: " << (sum_candidate_time / num_queries) << std::endl
+                << "AverageVerificationTimeMs: " << (sum_verification_time / num_queries) << std::endl
+                << "AverageTotalTimeMs: " << (sum_total_time / num_queries) << std::endl
+                << "ValidHomographyRate: " << valid_homography_rate << std::endl
+                << "AccurateHomographyRate5px: " << accurate_homography_rate << std::endl
+                << "MeanCornerErrorPx: ";
+
+        if (total_valid_homographies > 0){
+            *output << (sum_corner_errors / total_valid_homographies) << std::endl;
+        }else{
+            *output << "NA" << std::endl;
+        }
     }else{
         *output << "No search results found" << std::endl;
     }
