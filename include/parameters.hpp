@@ -77,9 +77,7 @@ class Parameters{
                 int probes = 10;
         };
 
-        // Note: Both IVF methods, in order to calculate some of their default values,
-        // require n to be calculated, which happens later in the program. This does
-        // not happen if they are actually given a non default value from the command line 
+        // Note: IVF methods now require kclusters to be defined, as it now has no default value
 
         struct IVFFlat{
             public:

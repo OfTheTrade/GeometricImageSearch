@@ -1,13 +1,13 @@
-# geometricimagesearch
+# geometricimagesearch part_two
 ## Creators 
-- Αλέξιος Ορλάνδος 1115202300149\
+- Αλέξιος Ορλάνδος 1115202300149
 - Μανιαδακης Διονυσιος 1115202300111\
-Repository: https://github.com/OfTheTrade/GeometricImageSearch
+Repository: https://github.com/OfTheTrade/GeometricImageSearch/tree/part_two
 
 ## Compilation/Execution Instructions:
 In build/:\
 -To compile the main program: Execute "make"\
--To run the main program: Execute "./search -exampleparameter example_value ...". To see needed input consult the bellow paragraph\
+-To run the main program: Execute "./verify -exampleparameter example_value ...". To see needed input consult the bellow paragraph, as well as the main branches readme.md\
 -To clean compilation files: Execute "make clean"
 
 In root/:\
@@ -15,36 +15,17 @@ In root/:\
 -To clean entire build directory: Execute "make clean"
 
 ## Parameters
-General Parameters (These have no default values and are necessary inputs to run the program):\
--hp <path>: path to the hpatches folder\
--mir <path>: path to the mirflicker folder\
--split <file>: filename of splitfile containing the training, validation, test set split information\
--vocab <int>: the K, ammount of centers of the kmeans\
--S <int>: max ammount of swift descriptors to be extracted of each training image for the kmeans\
--set <validation|test>: the set of the two that will be used in the search\
--o <output file>: file where the output will be placed\
--seed <int>: seed used for reproducability of results where randomness is needed.\
-Search Method Specific Parameters (These have default values and are not necessary inputs to run the program):\
--exact OR -lsh OR -hypercube OR -ivfflat OR -ivfpq <search method>: name of the search method to be used
-- Exact:\
--Takes no inputs
-- LSH:\
--k <int>: Ammount of h_i functions making up each fragmentation function g. Default value: 4\
--L <int>: Ammount of fragmentation matrixes. Default value: 5\
--w <double>: Length of the cell on the projection line. Default value: 0.05
-- Hypercube:\
--kproj <int>: Dimension d' of the hypercube. Default value: 10\
--w <double>: Length of the cell on the projection line. Default value: 0.05\
--M <int>: Maximun number of potential points that are checked. Default value: 500\
--probes <int>: Maximun number of vertices of the hypercube that are checked. Default value: 10
-- IVFFlat:\
--kclusters <int>: Number of clusters in the index. Default value: sqrt(n)\
--nprobe <int>: Number of nearest clusters checked during the search. Default value: 5
-- IVFPQ:\
--kclusters <int>: Number of clusters in the index. Default value: sqrt(n)\
--nprobe <int>: Number of nearest clusters checked during the search. Default value: 5\
--M <int>: Number of subimages of product quantization. K must be exactly divisible by M. Default value : 16\
--nbits <int>: Each subspace is clustered into 2^(nbits) clusters. Default Clusters: 256. Default value : 8\
+For old parameters, see the main branches readme.md.\
+New parameters (These have default values and are not necessary inputs to run the program):\
+-C <int>: Ammount of candidate images. Default value: 50. Must be >=10\
+-rho <double>: Lowe limit. Default value: 0.8\
+-tau <double>: Reprojection threshold in pixels. Default value: 3\
+-T <int>: Max RANSAC executions. Default value: 2000\
+-p <double>: Preffered probability. Default value: 0.99\
+-adaptive <0|1>: Adjustible test limit. Default value: 1
+
+Note: kclusters <int> now has no default value and needs to be defined if either of the IVF methods are used!\
+
 Note: Order of input is not important. If a Search Method Specific Parameter of a search method not used is input, it will be accepted but left unused. General Parameters cannot be input more then once, but Search Method Specific Parameters can, in which case each time it is input it will overwrite it's previous value. Search Method Specific Parameters of the same name share their value across all variants.
 
 ## Dependancies:
@@ -53,20 +34,20 @@ cmake\
 opencv 
 
 ## File Descriptions:
-Most header/implementation combos contain one class definition, with one method used to fill that class with data:\
--parameters.hpp/cpp: Used to check the correctness of and store the command line parameters in one class "Parameters". Each variable is afterwards called as field of that class. Needs the argc, argv from main.\
--dataset.hpp/cpp: Used to check the correctness of and store the contents of the splitfile in one class "Dataset".
-This class stores the names of each sequence in three seperate structs, according to their set specified in the splitfile.
-Needs the path to the splitfile, and the hpatches file (to create the correct filepath it stores for the sequences), both from the "Parameteters" class.\
--vocabulary.hpp/cpp: Used to to compute the centers to be used, storing them in one class "Vocabulary". Uses the sift extraction and kmeans provided by opencv. Needs the "Parameters" (to use the correct parameters) and "Dataset" (to find the training sequences) classes.\
--vectorizer.hpp/cpp: Contains just a static method, used to vectorize any given image against the given centers. Returns the vectorized image as a parameter. Needs the image path, an output vector and the centers (from the vocabulary class).\
--database.hpp/cpp": Used to construct the final database and queries (both stored in the "Database" struct) to be given to the search methods. Needs the "Parameters", "Vocabulary", and "Dataset" classes to properly find the correct set of hpatches images and ammount of mirflicker images to add to the final database.\
--common.hpp: Contains some usefull enums used by other files.\
--search.cpp: The main file, where all the rest are wired together and executed in order: The parameters, the dataset(datasplit), the vocabulary, the database, and the search.\
--searchmethod.hpp: Contains the definitions for the database record and querry structs used by database.hpp/.cpp. Also contains a struct for the results of the search and static method definitions for the different search types.
+Most header/implementation combos contain one class definition, with one method used to fill that class with data.\
+To see about files unchanged from part 1, see the main brances readme.md. For changed files:\
+-parameters.hpp/cpp: Now also checks for and stores the extra parameters into the "Parameters struct. -kclusters now has no default value, so if and IVF type search is chosen, -klusters becomes a necessary parameter.\
+-vectorizer.hpp/cpp: Previously, only the descriptors where stored by the "vectorizeImage" function. Now, each images keypoint data as well as it's pixel width and height are also extracted and stored into a new "SiftData" struct (defined in siftdata.h) and returned along with the usual descriptor vector.\
+-database.hpp/cpp": Previously, it only contained the descriptor data for the query and record images. Now, it also stores "SiftData" for those two types of images (seperately, like with the descriptors) in unordered maps. Two extra methods are also added, to querry those two maps to find the "SiftData" of a specific image by it's image or sequance id respectively (for record and query images).\
+-search.cpp -> verify.cpp (renamed): Modified to execute the new steps of the pipeline. The result of the chosen search method are run through sift matching, the ransac is executed, and only then are the results printed. The results naturally have more benchmark variables to print from the verification procedure.
 
+For new files:\
+-siftdata.hpp: Contains a struct containing the keypoints, as well as the pixel height and width of an image. Used primarily during vectorisation and insertion into the database to store that data.\
+-verification.hpp: A collection of structs and a method, containing the results of the feature matching procedute. "PointMatch" contains the correspondance data between two points (one of a query image and one of a record image), "ImageMatch" is a collection of all "PointMatch" structs belonging to an image (between itself and the query image it was a search result of), and "QueryCorrespondance" contains all "PointMatch" structs belonging to images of a query (aka the images that resulted from the initial search). RunVerifiation() is run with parameters the totality of the correspondance data, the parameters and the dataset (the split of image file types). It executes the RANSAC and reranking of the images. The result is a vector of "VerificationResult", containing the reranked order and other benchmark variables for each query.\
+-featurematching.hpp/cpp: Used to computed the CorrespondanceData of the database. The method "runMatching" takes the results of the search method, the parameters, and the database as parameters, fills out the vector of "QueryCorrespondance" of the struct itself and output a boolean value of success or failure.\
+-homography.hpp/cpp: Contains the homography estimation function used by the RANSAC. The helper function "computeTranform" takes the point of an image, query or record, calculates the mean of all points and transforms them so that the center is at (0,0) and the average distance from it is sqrt(2). It outputs both the modified points and the transformation matrix that was used. "estimateHomographyDLT" runs this on both the query and record points, and from the resulting normalised points constructs the matrix "matrix_a" (DLT). The equasion A*h=0 is then solved using cv::SVD, the results (h) are shaped into a 3x3 matrix, denormalised back to pixel coordinates, checked to see that it has finite values, is not singular, not empty nor malformed, and then scaled by the (inverse of the) value of that matrix at (2,2), or by the matrixes frobeneus norm if that value not finite or close to 0. The 3x3 matrix (h) is returned as the homography.
 ## Note for Vocabulary Caching
-Vocabulary Caching is turned off by default, as to not mess up any automated tests. To enable for the vocabulary, change the global variable "USE_VOCABULART_CACHE" in search.cpp. When the vocabulary training is successfuly run, the results will stored in a file called "vocabulary_cache.xml". If this is turned on, make sure to delete "vocabulary_cache.xml" if any parameters affecting the kmeans, like -K, -S, -seed or the splitfile are changed between executions, or else the results will be incorrect for the parameters given.
+Vocabulary Caching is turned off by default, as to not mess up any automated tests. To enable for the vocabulary, change the global variable "USE_VOCABULART_CACHE" in verify.cpp. When the vocabulary training is successfuly run, the results will stored in a file called "vocabulary_cache.xml". If this is turned on, make sure to delete "vocabulary_cache.xml" if any parameters affecting the kmeans, like -K, -S, -seed or the splitfile are changed between executions, or else the results will be incorrect for the parameters given. 
 
 ## Search Methods
 1. Exhaustive Search (-exact)

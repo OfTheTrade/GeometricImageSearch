@@ -64,14 +64,6 @@ int main(int argc, char* args[]){
         return 1;
     }
 
-    // Now that the ammount of database vectors is decided, the default value of 
-    // -kclusters can be set, assuming the user did not input a value themselves
-    if (parameters.searchMethod == SearchMethod::IVFFLAT && parameters.ivfflat.kclusters < 0){
-        parameters.ivfflat.kclusters = static_cast<int>(std::ceil(std::sqrt(database.databaseRecords.size())));
-    }else if (parameters.searchMethod == SearchMethod::IVFPQ && parameters.ivfpq.kclusters < 0){
-        parameters.ivfpq.kclusters = static_cast<int>(std::ceil(std::sqrt(database.databaseRecords.size())));
-    }
-
     // Execute the correct type of search
     std::vector<SearchResult> results;
     if (parameters.searchMethod == SearchMethod::EXACT){
