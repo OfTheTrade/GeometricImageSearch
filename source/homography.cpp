@@ -125,7 +125,7 @@ bool estimateHomographyDLT(const std::vector<PointMatch>& pointMatches, cv::Mat&
         const double vPrime = r_points[point_index].y;
 
         // First DLT equasation row for this index
-        const int row0 = 2 * point_index;
+        const int row0 = 2 * static_cast<int>(point_index);
         a_matrix.at<double>(row0, 0) = -u;
         a_matrix.at<double>(row0, 1) = -v;
         a_matrix.at<double>(row0, 2) = -1.0;
@@ -134,7 +134,7 @@ bool estimateHomographyDLT(const std::vector<PointMatch>& pointMatches, cv::Mat&
         a_matrix.at<double>(row0, 8) = uPrime;
 
         // Second DLT equasation row for this index
-        const int row1 = 2 * point_index + 1;
+        const int row1 = 2 * static_cast<int>(point_index) + 1;
         a_matrix.at<double>(row1, 3) = -u;
         a_matrix.at<double>(row1, 4) = -v;
         a_matrix.at<double>(row1, 5) = -1.0;
@@ -166,7 +166,8 @@ bool estimateHomographyDLT(const std::vector<PointMatch>& pointMatches, cv::Mat&
 
     // Create the inverse of the record transform
     cv::Mat r_transform_inverse;
-    const double r_determinant = cv::invert(r_transform, r_transform_inverse);
+    const double r_determinant = cv::determinant(r_transform);
+    cv::invert(r_transform, r_transform_inverse);
     // Fail if r_transform is singular or near singular
     if (!std::isfinite(r_determinant)
         || std::fabs(r_determinant) < 1e-12
@@ -193,12 +194,6 @@ bool estimateHomographyDLT(const std::vector<PointMatch>& pointMatches, cv::Mat&
         }
     }
 
-    // Fail if the denormalised homography is singular or near singular
-    const double denormalised_determinant = cv::determinant(denormalised_matrix);
-    if (!std::isfinite(denormalised_determinant) || std::fabs(denormalised_determinant) < 1e-12){
-        return false;
-    }
-
     // Normalise scale by the value at 2,2 of the denormalised matrix, if the value is defined
     const double bottom_right_value = denormalised_matrix.at<double>(2,2);
     if (std::isfinite(bottom_right_value) && std::fabs(bottom_right_value) > 1e-12){
@@ -211,6 +206,12 @@ bool estimateHomographyDLT(const std::vector<PointMatch>& pointMatches, cv::Mat&
             return false;
         }
         denormalised_matrix /= frobenius_norm;
+    }
+
+    // Fail if the denormalised homography is singular or near singular
+    const double denormalised_determinant = cv::determinant(denormalised_matrix);
+    if (!std::isfinite(denormalised_determinant) || std::fabs(denormalised_determinant) < 1e-12){
+        return false;
     }
 
     // The homography is complete

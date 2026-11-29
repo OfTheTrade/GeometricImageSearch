@@ -153,6 +153,9 @@ bool FeatureMatcher::runMatching(const std::vector<SearchResult>& searchResults,
             query_correspondance.imageCorrespondances.push_back(std::move(image_corespondance));
         }
 
+        // Pass on the retrieval time
+        query_correspondance.retrievalTimeElapsed = searchResults[result_index].timeElapsed;
+
         // End the timer and store the time
         auto end_time = std::chrono::high_resolution_clock::now();
         query_correspondance.matchingTimeElapsed = std::chrono::duration<double, std::milli>(end_time - start_time).count();
