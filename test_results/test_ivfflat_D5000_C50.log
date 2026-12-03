@@ -1,0 +1,19 @@
+Vocabulary cache file (vocabulary_cache.xml) found. Skipped calculating centers manually.
+(Make sure to delete the cache file if you want to use different parameters that affect the vocabulary training, like -S, -K, -seed or the splitfile)
+Image with no sift descriptors: (data/mirflickr/im2009.jpg)
+Warning : Unable to vectorize mirflicker image
+Image with no sift descriptors: (data/mirflickr/im2096.jpg)
+Warning : Unable to vectorize mirflicker image
+Image with no sift descriptors: (data/mirflickr/im2541.jpg)
+Warning : Unable to vectorize mirflicker image
+Image with no sift descriptors: (data/mirflickr/im3090.jpg)
+Warning : Unable to vectorize mirflicker image
+Image with no sift descriptors: (data/mirflickr/im4496.jpg)
+Warning : Unable to vectorize mirflicker image
+Image with no sift descriptors: (data/mirflickr/im4953.jpg)
+Warning : Unable to vectorize mirflicker image
+Database built!
+Search Queries: (23)
+HPatches Records: (115)
+MirFlicker Records: (5000)
+Total Records: (5115)

@@ -1,0 +1,7 @@
+Vocabulary cache file (vocabulary_cache.xml) found. Skipped calculating centers manually.
+(Make sure to delete the cache file if you want to use different parameters that affect the vocabulary training, like -S, -K, -seed or the splitfile)
+Database built!
+Search Queries: (23)
+HPatches Records: (115)
+MirFlicker Records: (1000)
+Total Records: (1115)
