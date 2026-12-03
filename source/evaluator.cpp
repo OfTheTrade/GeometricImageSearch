@@ -164,21 +164,28 @@ std::vector<VerificationResults> RunVerification::runVerification(
         res.retrievalTimeElapsed = qc.retrievalTimeElapsed;
 
         // Εκτέλεση RANSAC για κάθε υποψήφια εικόνα εντός Top_C(Q)
-        std::vector<EvaluatedCandidate> candidates;
-        candidates.reserve(qc.imageCorrespondances.size());
+        const std::size_t num_cands = qc.imageCorrespondances.size();
+        std::vector<EvaluatedCandidate> candidates(num_cands);
 
-        for (const auto& img_corr : qc.imageCorrespondances) {
+        std::vector<std::mt19937::result_type> cand_seeds(num_cands);
+        for (std::size_t idx = 0; idx < num_cands; ++idx) {
+            cand_seeds[idx] = rng();
+        }
+
+        for (std::size_t idx = 0; idx < num_cands; ++idx) {
+            const auto& img_corr = qc.imageCorrespondances[idx];
             EvaluatedCandidate cand;
             cand.image_id = img_corr.image_id;
             cand.originalRank = img_corr.originalRank;
 
+            std::mt19937 local_rng(cand_seeds[idx]);
             RansacOutput r_out = runRANSAC(
                 img_corr.pointMatches,
                 tau,
                 T_max,
                 p,
                 adaptive,
-                rng
+                local_rng
             );
 
             cand.validHomography = r_out.valid;
@@ -186,7 +193,7 @@ std::vector<VerificationResults> RunVerification::runVerification(
             cand.inliers = r_out.inliers;
             cand.medianError = r_out.medianError;
 
-            candidates.push_back(std::move(cand));
+            candidates[idx] = std::move(cand);
         }
 
         // Αρχική κατάταξη (Before-Rank) & Before-* μετρικές

@@ -107,6 +107,50 @@ bool isValidHomographyMatrix(const cv::Mat& H) {
     return true;
 }
 
+// Γρήγορη καταμέτρηση inliers χωρίς allocations και με early exit
+int countInliersFast(
+    const cv::Mat& H,
+    const std::vector<PointMatch>& matches,
+    double tau_sq,
+    int best_so_far
+) {
+    const double h00 = H.at<double>(0, 0), h01 = H.at<double>(0, 1), h02 = H.at<double>(0, 2);
+    const double h10 = H.at<double>(1, 0), h11 = H.at<double>(1, 1), h12 = H.at<double>(1, 2);
+    const double h20 = H.at<double>(2, 0), h21 = H.at<double>(2, 1), h22 = H.at<double>(2, 2);
+
+    constexpr double DENOM_EPS = 1e-12;
+    const int M = static_cast<int>(matches.size());
+    int count = 0;
+
+    for (int i = 0; i < M; ++i) {
+        if (count + (M - i) < best_so_far) {
+            return count;
+        }
+        const auto& m = matches[static_cast<size_t>(i)];
+        const double x = static_cast<double>(m.queryPoint.x);
+        const double y = static_cast<double>(m.queryPoint.y);
+
+        const double c = h20 * x + h21 * y + h22;
+        if (!std::isfinite(c) || std::abs(c) < DENOM_EPS) {
+            continue;
+        }
+
+        const double u_proj = (h00 * x + h01 * y + h02) / c;
+        const double v_proj = (h10 * x + h11 * y + h12) / c;
+        if (!std::isfinite(u_proj) || !std::isfinite(v_proj)) {
+            continue;
+        }
+
+        const double du = static_cast<double>(m.candidatePoint.x) - u_proj;
+        const double dv = static_cast<double>(m.candidatePoint.y) - v_proj;
+        if (du * du + dv * dv < tau_sq) {
+            ++count;
+        }
+    }
+
+    return count;
+}
+
 // Αξιολόγηση μιας υπόθεσης H σε όλες τις M αρχικές αντιστοιχίσεις
 void evaluateHomography(
     const cv::Mat& H,
@@ -230,6 +274,11 @@ RansacOutput runRANSAC(
             continue;
         }
         if (!isValidHomographyMatrix(H_cand)) {
+            continue;
+        }
+
+        const int fast_count = countInliersFast(H_cand, matches, tau_sq, best_inliers_count);
+        if (fast_count < best_inliers_count || fast_count == 0) {
             continue;
         }
 

@@ -16,9 +16,10 @@
 // If this is turned on, make sure to delete "vocabulary_cache.xml" if any parameters affecting the kmeans,
 // like -vocab, -S, -seed or the splitfile are changed between executions.
 // I don't want to mess up any automatic checks, so this is off by default
-bool USE_VOCABULART_CACHE = true;
+bool USE_VOCABULART_CACHE = false;
 
 int main(int argc, char* args[]){
+    cv::setNumThreads(1);
     // Store/Check the input parameters
     Parameters parameters;
     if (!parameters.parseArgv(argc, args)){

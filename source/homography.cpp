@@ -147,7 +147,10 @@ bool estimateHomographyDLT(const std::vector<PointMatch>& pointMatches, cv::Mat&
     cv::Mat singular_values;
     cv::Mat left_singular_vectors;
     cv::Mat right_singular_transpose;
-    cv::SVD::compute(a_matrix, singular_values, left_singular_vectors, right_singular_transpose, cv::SVD::FULL_UV);
+    const int svd_flags = (a_matrix.rows < 9)
+        ? (cv::SVD::FULL_UV | cv::SVD::MODIFY_A)
+        : cv::SVD::MODIFY_A;
+    cv::SVD::compute(a_matrix, singular_values, left_singular_vectors, right_singular_transpose, svd_flags);
 
     // Fail if the result is empty or malformed. cv::SVD::FULL_UV should prevent this
     if (right_singular_transpose.empty() 

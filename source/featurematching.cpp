@@ -25,8 +25,8 @@ double euclideanDistanceDescriptors(const cv::Mat& descriptor_a, const int row_a
         sum_sq += diff * diff;
     }
 
-    // Return the root of the total sum
-    return std::sqrt(sum_sq);
+    // Return the squared sum (avoiding sqrt for speed)
+    return sum_sq;
 }
 
 // Helper to perform matching between a query image and a record image
@@ -86,7 +86,7 @@ std::vector<PointMatch> matchDescriptors(const SiftData& query_sift_data, const 
         if (best_id < 0) continue;
 
         // Execute the Lowe's ratio procedure to reject some matches
-        if (best_distance < rho * second_best_distance){
+        if (best_distance < (rho * rho) * second_best_distance){
             // Those that pass the test are added to the final output
             PointMatch point_match;
             point_match.queryPoint = query_sift_data.keypoints[static_cast<size_t>(q_descriptor_index)].pt;
@@ -134,7 +134,7 @@ bool FeatureMatcher::runMatching(const std::vector<SearchResult>& searchResults,
 
         QueryCorrespondance query_correspondance;
         query_correspondance.sequence_id = current_result.sequence_id;
-        query_correspondance.imageCorrespondances.reserve(current_result_size);
+        query_correspondance.imageCorrespondances.resize(current_result_size);
     
         for (size_t record_index = 0; record_index < current_result_size; record_index++){
 
@@ -150,7 +150,7 @@ bool FeatureMatcher::runMatching(const std::vector<SearchResult>& searchResults,
             }
             
             // Insert the resulting image corespondance data into the struct of the current querry
-            query_correspondance.imageCorrespondances.push_back(std::move(image_corespondance));
+            query_correspondance.imageCorrespondances[record_index] = std::move(image_corespondance);
         }
 
         // Pass on the retrieval time
