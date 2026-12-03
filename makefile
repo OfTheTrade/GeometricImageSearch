@@ -1,6 +1,6 @@
 # Purely here to use the CMakeLists with a smaller command
 BUILD_DIR = build
-MAIN_EXE = search
+MAIN_EXE = verify
 
 .PHONY : run_cmake
 
