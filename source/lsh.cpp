@@ -104,7 +104,8 @@ std::vector<size_t> LSHIndex::queryCandidates(const std::vector<float>& query_ve
 std::vector<SearchResult> RunSearch::runLSHSearch(
     const std::vector<DatabaseRecord>& database,
     const std::vector<SearchQuery>& queries,
-    const Parameters parameters)
+    const Parameters parameters,
+    SearchTimingStats* stats)
 {
     if(queries.empty() || database.empty()){
         return {};
@@ -117,7 +118,13 @@ std::vector<SearchResult> RunSearch::runLSHSearch(
     unsigned int seed= parameters.seed;
     int dim = database[0].vector.size();
 
+    auto build_start = std::chrono::high_resolution_clock::now();
     LSHIndex index(L, k, w, dim, seed, database);
+    auto build_end = std::chrono::high_resolution_clock::now();
+    if (stats) {
+        stats->trainTimeMs = 0.0;
+        stats->buildTimeMs = std::chrono::duration<double, std::milli>(build_end - build_start).count();
+    }
 
     std::vector<SearchResult> results;
     results.reserve(queries.size());
@@ -128,21 +135,20 @@ std::vector<SearchResult> RunSearch::runLSHSearch(
         // Get candidates from buckets
         std::vector<size_t> candidates = index.queryCandidates(query.vector);
 
-        // max-heap for top 10 closest candidates
+        // max-heap for top C closest candidates
         std::priority_queue<std::pair<float, std::string>> max_heap;
         for (size_t idx : candidates){
             float dist = euclideanDistanceSquared(query.vector, database[idx].vector);
             if(max_heap.size() < static_cast<size_t>(C)){
                 max_heap.push({dist, database[idx].image_id});
-            } else if (dist < max_heap.top().first){
+            } else if (dist < max_heap.top().first ||
+                       (dist == max_heap.top().first && database[idx].image_id < max_heap.top().second)){
                 max_heap.pop();
                 max_heap.push({dist, database[idx].image_id});
             }
         }
-        auto end = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> elapsed = end - start;
 
-        // export sorted top 10 results
+        // export sorted top C results
         std::vector<std::string> top10;
         while (!max_heap.empty()){
             top10.push_back(max_heap.top().second);
@@ -150,9 +156,13 @@ std::vector<SearchResult> RunSearch::runLSHSearch(
         }
         std::reverse(top10.begin(), top10.end());
 
+        auto end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double, std::milli> elapsed = end - start;
+
         // calculate metrics
         int relevant_at_5 = 0;
         int relevant_at_10 = 0;
+        int relevant_at_C = 0;
         double precision_sum = 0.0;
 
         for (size_t rank=0; rank<top10.size(); ++rank){
@@ -165,18 +175,23 @@ std::vector<SearchResult> RunSearch::runLSHSearch(
             }
 
             if(is_relevant){
+                relevant_at_C++;
                 if(rank < 5) relevant_at_5++;
-                if(rank < 10) relevant_at_10++;
-                precision_sum += static_cast<double>(relevant_at_10) / (rank + 1);
+                if(rank < 10){
+                    relevant_at_10++;
+                    precision_sum += static_cast<double>(relevant_at_10) / (rank + 1);
+                }
             }
         }
 
         SearchResult result;
         result.sequence_id = query.sequence_id;
+        result.query_id = query.query_id.empty() ? (query.sequence_id + "/1") : query.query_id;
         result.timeElapsed = elapsed.count();
         result.topCPhotoIds = top10;
         result.RecallAt5= relevant_at_5 / 5.0;
         result.RecallAt10= relevant_at_10 / 5.0;
+        result.RecallAtC= relevant_at_C / 5.0;
         result.APAt10= precision_sum / 5.0;
 
         results.push_back(result);

@@ -106,7 +106,8 @@ std::vector<size_t> HypercubeIndex::queryCandidates(const std::vector<float>& q_
 std::vector<SearchResult> RunSearch::runHypercubeSearch(
     const std::vector<DatabaseRecord>& database,
     const std::vector<SearchQuery>& queries,
-    const Parameters parameters
+    const Parameters parameters,
+    SearchTimingStats* stats
 ) {
     
     if (database.empty() || queries.empty()) {
@@ -114,6 +115,7 @@ std::vector<SearchResult> RunSearch::runHypercubeSearch(
     }
 
     int dim = database[0].vector.size();
+    auto build_start = std::chrono::high_resolution_clock::now();
     HypercubeIndex index(
         parameters.hypercube.kproj,
         parameters.hypercube.M,
@@ -123,6 +125,11 @@ std::vector<SearchResult> RunSearch::runHypercubeSearch(
         parameters.seed,
         database
     );
+    auto build_end = std::chrono::high_resolution_clock::now();
+    if (stats) {
+        stats->trainTimeMs = 0.0;
+        stats->buildTimeMs = std::chrono::duration<double, std::milli>(build_end - build_start).count();
+    }
 
     std::vector<SearchResult> results;
     results.reserve(queries.size());
@@ -135,23 +142,26 @@ std::vector<SearchResult> RunSearch::runHypercubeSearch(
             float dist = euclideanDistance(query.vector, database[idx].vector);
             if(max_heap.size() < static_cast<size_t>(parameters.C)){
                 max_heap.push({dist, database[idx].image_id});
-            } else if(dist < max_heap.top().first){
+            } else if(dist < max_heap.top().first ||
+                      (dist == max_heap.top().first && database[idx].image_id < max_heap.top().second)){
                 max_heap.pop();
                 max_heap.push({dist, database[idx].image_id});
             }
         }
 
-        auto end = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> elapsed = end - start_time;
         std::vector<std::string> top10;
         while(!max_heap.empty()){
             top10.push_back(max_heap.top().second);
             max_heap.pop();
         }
         std::reverse(top10.begin(), top10.end());
+
+        auto end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double, std::milli> elapsed = end - start_time;
         
         int relevant_at_5 = 0;
         int relevant_at_10 = 0;
+        int relevant_at_C = 0;
         float precision_sum= 0.0f;
 
         for(size_t rank=0; rank < top10.size(); ++rank){
@@ -163,18 +173,23 @@ std::vector<SearchResult> RunSearch::runHypercubeSearch(
                 }
             }
             if(is_relevant){
+                relevant_at_C++;
                 if(rank < 5) relevant_at_5++;
-                if(rank < 10) relevant_at_10++;
-                precision_sum += static_cast<float>(relevant_at_10) / static_cast<float>(rank + 1);
+                if(rank < 10){
+                    relevant_at_10++;
+                    precision_sum += static_cast<float>(relevant_at_10) / static_cast<float>(rank + 1);
+                }
             }
         }
 
         SearchResult result;
         result.sequence_id = query.sequence_id;
+        result.query_id = query.query_id.empty() ? (query.sequence_id + "/1") : query.query_id;
         result.timeElapsed = elapsed.count();
         result.topCPhotoIds = top10;
         result.RecallAt5 = relevant_at_5 / 5.0;
         result.RecallAt10 = relevant_at_10 / 5.0;
+        result.RecallAtC = relevant_at_C / 5.0;
         result.APAt10 = precision_sum / 5.0;
 
         results.push_back(result);

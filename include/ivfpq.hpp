@@ -41,7 +41,13 @@ public:
 
     IVFPQIndex(int kclusters, int nprobe_val, int M_val, int nbits_val, int dim);
 
-    void trainAndBuild(const std::vector<DatabaseRecord>& records, int seed);
+void trainAndBuild(
+        const std::vector<std::vector<float>>& train_vectors,
+        const std::vector<DatabaseRecord>& records,
+        int seed,
+        double* train_ms = nullptr,
+        double* build_ms = nullptr
+    );
 
     std::vector<std::pair<double, std::string>> query(const std::vector<float>& query_vec, int C) const;
 };
