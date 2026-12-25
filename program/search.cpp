@@ -74,9 +74,17 @@ int main(int argc, char* args[]){
     }else if (parameters.searchMethod == SearchMethod::HYPERCUBE){
         results = RunSearch::runHypercubeSearch(database.databaseRecords, database.searchQueries, parameters);
     }else if (parameters.searchMethod == SearchMethod::IVFFLAT){
-        results = RunSearch::runIVFFlatSearch(database.databaseRecords, database.searchQueries, parameters);
+        // TODO (Part 3): replace with training split vectors from cache
+        std::vector<std::vector<float>> train_vectors;
+        train_vectors.reserve(database.databaseRecords.size());
+        for (const auto& rec : database.databaseRecords) train_vectors.push_back(rec.vector);
+        results = RunSearch::runIVFFlatSearch(train_vectors, database.databaseRecords, database.searchQueries, parameters);
     }else if (parameters.searchMethod == SearchMethod::IVFPQ){
-        results = RunSearch::runIVFPQSearch(database.databaseRecords, database.searchQueries, parameters);
+        // TODO (Part 3): replace with training split vectors from cache
+        std::vector<std::vector<float>> train_vectors;
+        train_vectors.reserve(database.databaseRecords.size());
+        for (const auto& rec : database.databaseRecords) train_vectors.push_back(rec.vector);
+        results = RunSearch::runIVFPQSearch(train_vectors, database.databaseRecords, database.searchQueries, parameters);
     }
 
     // Execute SIFT feature matching
