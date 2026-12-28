@@ -6,6 +6,8 @@
 #include "../include/database.hpp"
 #include "../include/verification.hpp"
 #include "../include/featurematching.hpp"
+#include "../include/prepare.hpp"
+#include "../include/run.hpp"
 
 #include <filesystem>
 #include <fstream>
