@@ -10,35 +10,51 @@ class Parameters{
     public:
 
         // ===================================
-        //          General Variables
+        //         Command Variable
+        // ===================================
+
+        Command command;
+
+        // ===================================
+        //          Common Variables
+        // ===================================
+        // Paths to needed input or output files
+        std::string split_path;
+        std::string cache_path;
+        // Seed for pseudorandomness
+        int seed = 1;
+        // The device where the calculation should be executed in
+        Device device = Device::AUTO;
+
+        // ===================================
+        //         Prepare Variables
         // ===================================
 
         // Paths to required files
         std::string hp_path;
         std::string mir_path;
-        std::string split_path;
+        
         // K, ammount of centers
-        int vocab;
+        int vocab = 256;
         // Max SWIFT descriptor ammount
-        int S;
-        // MIRFlicker pic ammount
-        int D;
+        int S = 500;
+        // Max image count per batch
+        int batch_size = 32;
+
+        // ===================================
+        //           Run Variables
+        // ===================================
+
         // "Validation" or "Test"
         Set set;
         // Path to output
         std::string output_path;
-        // Seed for pseudorandomness
-        int seed;
+        // Type of search execution
+        RunMode runMode = RunMode::RETRIEVAL;
 
-        // The search method picked for this execution
-        SearchMethod searchMethod;
 
-        // ===================================
-        //       Verification Variables
-        // ===================================
+        // Verification Variables
 
-        // Ammount of candidate images
-        int C = 50;
         // Lowe limit
         double rho  = 0.8;
         // Reprojection threshold in pixels
@@ -52,57 +68,64 @@ class Parameters{
         int adaptive = 1;
 
         // ===================================
-        //      Search Specific Variables
+        //        Retrieval Variables
         // ===================================
+
+        // MIRFlicker pic ammount
+        int D;
+        // Ammount of candidate images
+        int C = 50;
+        // Representation method of images
+        Representation representation;
+        // The search method picked for this execution
+        SearchMethod searchMethod;
+
+
+        // Search Specific Variables
 
         struct LSHParameters{
             public:
                 // Ammount of h_i functions making up each fragmentation function g
-                int k = 4;
+                int k;
                 // Ammount of fragmentation matrixes
-                int L = 5;
+                int L;
                 // Length of the cell on the projection line
-                double w = 0.05;
+                double w;
         };
 
         struct HypercubeParameters{
             public:
                 // Dimension d' of the hypercube
-                int kproj = 10;
+                int kproj;
                 // Length of the cell on the projection line
-                double w = 0.05;
+                double w;
                 // Maximun number of potential points that are checked
-                int M = 500;
+                int M;
                 // Maximun number of vertices of the hypercube that are checked
-                int probes = 10;
+                int probes;
         };
-
-        // Note: IVF methods now require kclusters to be defined, as it now has no default value
 
         struct IVFFlat{
             public:
                 // Number of clusters in the index
-                // In the second part, it has no default value and has to be defined by parameter
                 // to use IVFFlat
                 int kclusters;
                 // Number of nearest clusters checked during the search
-                int nprobe = 5;
+                int nprobe;
         };
 
         struct IVFPQ{
             public:
                 // Number of clusters in the index
-                // In the second part, it has no default value and has to be defined by parameter
                 // to use ivfpq
                 int kclusters;
                 // Number of nearest clusters checked during the search
-                int nprobe = 5;
+                int nprobe;
                 // Number of subimages of product quantization
-                // K/-vocab must be exactly divisible by -M
-                int M = 16;
+                // K/-vocab must be exactly divisible by -M/-m
+                int M;
                 // Each subspace is clustered into 2^(nbits) clusters
-                // Default Clusters: 256
-                int nbits = 8;
+                int nbits;
         };
 
         LSHParameters lsh;
