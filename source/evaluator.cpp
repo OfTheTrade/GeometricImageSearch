@@ -8,6 +8,7 @@
 #include <iostream>
 #include <random>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -35,33 +36,44 @@ bool isRelevantImage(const std::string& image_id, const std::string& sequence_id
     return false;
 }
 
-// Υπολογισμός Recall@5, Recall@10 και AP@10 (παρονομαστής πάντα 5.0 για HPatches)
+// Υπολογισμός Recall@5, Recall@10, Recall@C και AP@10 (παρονομαστής πάντα 5.0 για HPatches)
 void computeRetrievalMetrics(
     const std::vector<std::string>& ranked_ids,
     const std::string& sequence_id,
     double& recall5,
     double& recall10,
-    double& ap10
+    double& ap10,
+    double* recallC = nullptr,
+    int* out_hits_at_C = nullptr
 ) {
     int hits_at_5 = 0;
     int hits_at_10 = 0;
+    int hits_at_C = 0;
     double ap_sum = 0.0;
 
-    std::size_t limit = std::min<std::size_t>(10, ranked_ids.size());
-    for (std::size_t rank = 0; rank < limit; ++rank) {
+    for (std::size_t rank = 0; rank < ranked_ids.size(); ++rank) {
         int dummy_idx = 0;
         if (isRelevantImage(ranked_ids[rank], sequence_id, dummy_idx)) {
-            hits_at_10++;
-            if (rank < 5) {
-                hits_at_5++;
+            hits_at_C++;
+            if (rank < 10) {
+                hits_at_10++;
+                if (rank < 5) {
+                    hits_at_5++;
+                }
+                ap_sum += static_cast<double>(hits_at_10) / static_cast<double>(rank + 1);
             }
-            ap_sum += static_cast<double>(hits_at_10) / static_cast<double>(rank + 1);
         }
     }
 
     recall5 = static_cast<double>(hits_at_5) / 5.0;
     recall10 = static_cast<double>(hits_at_10) / 5.0;
     ap10 = ap_sum / 5.0;
+    if (recallC) {
+        *recallC = static_cast<double>(hits_at_C) / 5.0;
+    }
+    if (out_hits_at_C) {
+        *out_hits_at_C = hits_at_C;
+    }
 }
 
 // Διάβασμα 3x3 ground-truth ομογραφίας H_1_j από το HPatches dataset
@@ -142,7 +154,14 @@ std::vector<VerificationResults> RunVerification::runVerification(
     for (const auto& seq : seq_list) {
         seq_paths[seq.name] = seq.path;
     }
+    return runVerification(QueryCorrespondances, parameters, seq_paths);
+}
 
+std::vector<VerificationResults> RunVerification::runVerification(
+    const std::vector<QueryCorrespondance>& QueryCorrespondances,
+    const Parameters& parameters,
+    const std::unordered_map<std::string, std::string>& seq_paths
+) {
     // Ενιαία γεννήτρια τυχαίων αριθμών αρχικοποιημένη με -seed
     std::mt19937 rng(parameters.seed);
 
@@ -160,8 +179,10 @@ std::vector<VerificationResults> RunVerification::runVerification(
 
         VerificationResults res;
         res.sequence_id = qc.sequence_id;
+        res.query_id = qc.query_id.empty() ? (qc.sequence_id + "/1") : qc.query_id;
         res.resultsCount = static_cast<int>(qc.imageCorrespondances.size());
         res.retrievalTimeElapsed = qc.retrievalTimeElapsed;
+        res.annOverlapC = qc.annOverlapC;
 
         // Εκτέλεση RANSAC για κάθε υποψήφια εικόνα εντός Top_C(Q)
         const std::size_t num_cands = qc.imageCorrespondances.size();
@@ -212,13 +233,17 @@ std::vector<VerificationResults> RunVerification::runVerification(
 
         std::size_t orig_top10_len = std::min<std::size_t>(10, original_ids.size());
         res.OriginalTop10PhotoIds.assign(original_ids.begin(), original_ids.begin() + orig_top10_len);
+        int rel_in_topC = 0;
         computeRetrievalMetrics(
             original_ids,
             qc.sequence_id,
             res.OriginalRecallAt5,
             res.OriginalRecallAt10,
-            res.OriginalAPAt10
+            res.OriginalAPAt10,
+            &res.OriginalRecallAtC,
+            &rel_in_topC
         );
+        res.relevantInTopCCount = rel_in_topC;
 
         // Επανακατάταξη (Reranking):
         // φθίνον πλήθος τελικών inliers
@@ -272,6 +297,8 @@ std::vector<VerificationResults> RunVerification::runVerification(
         double ransac_and_rerank_ms =
             std::chrono::duration<double, std::milli>(t_verif_end - t_verif_start).count();
 
+        res.pureMatchingTimeElapsed = qc.matchingTimeElapsed;
+        res.ransacTimeElapsed = ransac_and_rerank_ms;
         res.matchingTimeElapsed = qc.matchingTimeElapsed + ransac_and_rerank_ms;
         res.totalTimeElapsed = res.retrievalTimeElapsed + res.matchingTimeElapsed;
 
@@ -279,12 +306,17 @@ std::vector<VerificationResults> RunVerification::runVerification(
         auto path_it = seq_paths.find(qc.sequence_id);
         if (path_it != seq_paths.end()) {
             const std::string& seq_dir = path_it->second;
-            cv::Mat q_img = cv::imread(seq_dir + "/1.ppm", cv::IMREAD_GRAYSCALE);
+            int W = qc.queryWidth;
+            int H = qc.queryHeight;
+            if (W <= 0 || H <= 0) {
+                cv::Mat q_img = cv::imread(seq_dir + "/1.ppm", cv::IMREAD_GRAYSCALE);
+                if (!q_img.empty()) {
+                    W = q_img.cols;
+                    H = q_img.rows;
+                }
+            }
 
-            if (!q_img.empty()) {
-                int W = q_img.cols;
-                int H = q_img.rows;
-
+            if (W > 0 && H > 0) {
                 for (const auto& cand : candidates) {
                     int rel_idx = 0;
                     if (!isRelevantImage(cand.image_id, qc.sequence_id, rel_idx)) {
@@ -314,4 +346,105 @@ std::vector<VerificationResults> RunVerification::runVerification(
     }
 
     return all_results;
+}
+
+std::vector<FixedPairResult> RunVerification::runFixedPairVerification(
+    const std::vector<FixedPairInput>& pairs,
+    const Parameters& parameters,
+    const std::unordered_map<std::string, std::string>& seq_paths
+) {
+    std::mt19937 rng(parameters.seed);
+
+    const double tau = parameters.tau;
+    const int T_max = parameters.T;
+    const double p = parameters.p;
+    const bool adaptive = (parameters.adaptive != 0);
+
+    std::vector<std::mt19937::result_type> pair_seeds(pairs.size());
+    for (std::size_t idx = 0; idx < pairs.size(); ++idx) {
+        pair_seeds[idx] = rng();
+    }
+
+    std::unordered_map<std::string, std::pair<int, int>> dims_cache;
+    std::vector<FixedPairResult> results;
+    results.reserve(pairs.size());
+
+    for (std::size_t idx = 0; idx < pairs.size(); ++idx) {
+        const auto& pair = pairs[idx];
+
+        auto t_start = std::chrono::high_resolution_clock::now();
+        std::mt19937 local_rng(pair_seeds[idx]);
+        RansacOutput r_out = runRANSAC(
+            pair.pointMatches,
+            tau,
+            T_max,
+            p,
+            adaptive,
+            local_rng
+        );
+        auto t_end = std::chrono::high_resolution_clock::now();
+        double ransac_ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
+
+        FixedPairResult res;
+        res.pair_id = pair.pair_id;
+        res.query_id = pair.query_id;
+        res.target_id = pair.target_id;
+        res.sequence_id = pair.sequence_id;
+        res.isRelevant = pair.isRelevant;
+
+        res.numMatches = static_cast<int>(pair.pointMatches.size());
+        res.validHomography = r_out.valid;
+        res.inliers = r_out.inliers;
+        res.medianReprojError = (r_out.valid && r_out.inliers >= 4) ? r_out.medianError : -1.0;
+
+        res.matchingTimeMs = pair.matchingTimeMs;
+        res.ransacTimeMs = ransac_ms;
+        res.totalTimeMs = pair.matchingTimeMs + ransac_ms;
+
+        // Υπολογισμός E_corner (εκτός χρονομέτρησης) για σχετικά ζεύγη 1 -> j
+        if (pair.isRelevant && r_out.valid && !r_out.H.empty()) {
+            int rel_idx = 0;
+            bool query_is_first = pair.query_id.empty() || pair.query_id == (pair.sequence_id + "/1");
+            if (query_is_first && isRelevantImage(pair.target_id, pair.sequence_id, rel_idx)) {
+                auto path_it = seq_paths.find(pair.sequence_id);
+                if (path_it != seq_paths.end()) {
+                    const std::string& seq_dir = path_it->second;
+                    int W = pair.queryWidth;
+                    int H = pair.queryHeight;
+
+                    if (W <= 0 || H <= 0) {
+                        auto dim_it = dims_cache.find(pair.sequence_id);
+                        if (dim_it != dims_cache.end()) {
+                            W = dim_it->second.first;
+                            H = dim_it->second.second;
+                        } else {
+                            cv::Mat q_img = cv::imread(seq_dir + "/1.ppm", cv::IMREAD_GRAYSCALE);
+                            if (!q_img.empty()) {
+                                W = q_img.cols;
+                                H = q_img.rows;
+                                dims_cache[pair.sequence_id] = {W, H};
+                            }
+                        }
+                    }
+
+                    if (W > 0 && H > 0) {
+                        cv::Mat H_gt;
+                        std::string gt_path = seq_dir + "/H_1_" + std::to_string(rel_idx);
+                        if (loadGroundTruthHomography(gt_path, H_gt)) {
+                            double corner_err = 0.0;
+                            if (computeCornerError(r_out.H, H_gt, W, H, corner_err)) {
+                                res.hasCornerError = true;
+                                res.cornerError = corner_err;
+                                res.accurateAt5 = (corner_err < 5.0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        results.push_back(std::move(res));
+    }
+
+    return results;
 }
