@@ -3,6 +3,6 @@
 
 #include "../include/parameters.hpp"
 
-void run(Parameters parameters);
+bool run(Parameters parameters);
 
 #endif

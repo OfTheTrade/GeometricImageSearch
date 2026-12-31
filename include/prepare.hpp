@@ -3,6 +3,6 @@
 
 #include "../include/parameters.hpp"
 
-void prepare(Parameters parameters);
+bool prepare(Parameters parameters);
 
 #endif
