@@ -17,7 +17,7 @@ struct PointMatch{
 struct ImageCorrespondance{
     // Format "HPatches folder name"/"image number (2-6)" 
     std::string image_id;
-    // Rank in the initial search
+    // Rank in the initial search (1-based)
     int originalRank;
     // Up to M matches of this images keypoints
     std::vector<PointMatch> pointMatches;
@@ -39,6 +39,17 @@ struct QueryCorrespondance{
     double annOverlapC = 1.0;
     // Up to C candidate images with their point matches
     std::vector<ImageCorrespondance> imageCorrespondances;
+};
+
+// Full per-candidate record for results-classic.tsv / results-lg.tsv (retrieval mode)
+struct RerankedCandidateRecord{
+    std::string image_id;
+    int rankBefore = 0;
+    int rankAfter = 0;
+    int matches = 0;
+    bool validHomography = false;
+    int inliers = 0;
+    double medianError = -1.0; // -1.0 => NA
 };
 
 // The results of the RANSAC and reranking that will be printed out
@@ -67,6 +78,9 @@ struct VerificationResults{
     // New comparison metrics
     std::vector<int> RerankedTop10Inliers; 
     std::vector<float> RerankedTop10MedianErrors;
+
+    // All c <= C reranked candidates for retrieval results-*.tsv
+    std::vector<RerankedCandidateRecord> rerankedCandidates;
 
     // Homography metrics
     int relevantInTopCCount = 0;
@@ -108,8 +122,14 @@ struct FixedPairResult{
     bool isRelevant = false;
 
     int numMatches = 0;
+    int gtMatches = 0;
+    bool hasGtMatchFraction = false;
+    double gtMatchFraction = -1.0;   // -1.0 => NA
+
     bool validHomography = false;
     int inliers = 0;
+    bool hasEstMatchFraction = false;
+    double estMatchFraction = -1.0;  // -1.0 => NA
     double medianReprojError = -1.0; // -1.0 => NA
 
     bool hasCornerError = false;
