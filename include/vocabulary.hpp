@@ -14,7 +14,7 @@ class Vocabulary{
         // The result of the kmeans lies here
         cv::Mat centers;
 
-        // Execute the sift extraction and execute the kmeans
+        // Execute the kmeans with the precalculated siftdata
         bool train(const Parameters& parameters, const std::vector<SiftData>& train_data);
 
         // Cache to vocab.f32
