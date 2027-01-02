@@ -2,9 +2,11 @@
 #define VOCABULARY_H
 
 #include "../include/parameters.hpp"
-#include "../include/dataset.hpp"
+#include "../include/siftdata.hpp"
 
 #include <opencv2/opencv.hpp>
+#include <string>
+#include <vector>
 
 // Stores/Computes the kmeans centers
 class Vocabulary{
@@ -13,7 +15,10 @@ class Vocabulary{
         cv::Mat centers;
 
         // Execute the sift extraction and execute the kmeans
-        bool train(const Parameters& parameters, const Dataset& dataset);
+        bool train(const Parameters& parameters, const std::vector<SiftData>& train_data);
+
+        // Cache to vocab.f32
+        bool cache(const std::string& cache_path) const;
 };
 
 #endif

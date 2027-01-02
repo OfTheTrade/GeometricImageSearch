@@ -1,7 +1,7 @@
 #include "../include/vocabulary.hpp"
 
 #include <random>
-
+/*
 bool Vocabulary::train(const Parameters& parameters, const Dataset& dataset){
     std::vector<float> total_descriptors;
     int total_descriptor_ammount = 0;
@@ -103,3 +103,4 @@ bool Vocabulary::train(const Parameters& parameters, const Dataset& dataset){
 
     return !centers.empty();
 }
+*/
